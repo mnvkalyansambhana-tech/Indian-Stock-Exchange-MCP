@@ -1,0 +1,17 @@
+node_modules/
+.git/
+.gitignore
+.env
+.env.example
+.vscode/
+.DS_Store
+*.log
+npm-debug.log*
+*.ts
+!build/
+src/
+tsconfig.json
+docs/
+examples/
+.github/
+.editorconfig

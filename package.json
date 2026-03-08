@@ -1,11 +1,31 @@
 {
   "name": "indian-stock-exchange-mcp",
   "version": "1.0.0",
-  "main": "index.js",
-  "keywords": [],
-  "author": "",
+  "description": "A powerful Model Context Protocol (MCP) server providing comprehensive financial data for stocks listed on BSE and NSE",
+  "main": "build/index.js",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "indian-stock-exchange",
+    "bse",
+    "nse",
+    "stock-data",
+    "financial-data",
+    "api",
+    "finance",
+    "trading",
+    "market-data"
+  ],
+  "author": "smnvkalyan <mnvkalyan.sambhana@gmail.com>",
   "license": "ISC",
-  "description": "",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mnvkalyansambhana-tech/Indian-Stock-Exchange-MCP.git"
+  },
+  "homepage": "https://github.com/mnvkalyansambhana-tech/Indian-Stock-Exchange-MCP#readme",
+  "bugs": {
+    "url": "https://github.com/mnvkalyansambhana-tech/Indian-Stock-Exchange-MCP/issues"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.8.0",
     "dotenv": "^16.4.7",
@@ -16,13 +36,19 @@
     "typescript": "^5.8.2"
   },
   "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "bin": {
     "ISE": "./build/index.js"
   },
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "prepublishOnly": "npm run build"
   },
   "files": [
-    "build"
+    "build",
+    "README.md",
+    "LICENSE"
   ]
 }

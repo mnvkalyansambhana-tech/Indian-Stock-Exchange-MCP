@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "IndiaStockExchange": {
+      "command": "node",
+      "args": [
+        "/path/to/Indian-Stock-Exchange-MCP/build/index.js"
+      ]
+    }
+  }
+}

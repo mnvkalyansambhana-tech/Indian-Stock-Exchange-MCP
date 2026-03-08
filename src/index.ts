@@ -1,9 +1,23 @@
+import dotenv from "dotenv";
+import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { z } from "zod";
+
+// Load environment variables from .env file
+dotenv.config();
 
 const BASE_URL = "https://stock.indianapi.in";
 const USER_AGENT = "ise-app/1.0";
+
+// Load API key from environment variable
+const API_KEY = process.env.ISE_API_KEY;
+
+if (!API_KEY) {
+  console.error(
+    "ERROR: ISE_API_KEY environment variable is not set. Please configure it in your .env file or system environment."
+  );
+  process.exit(1);
+}
 
 // Create server instance
 const server = new McpServer({
@@ -18,7 +32,7 @@ const server = new McpServer({
 // Helper function for making NWS API requests
 async function makeNWSRequest<T>(url: string): Promise<T | null> {
   const headers = {
-    'x-api-key':<Indian Stock Exchange API Key>
+    'x-api-key': API_KEY!,
   };
 
   try {
@@ -34,232 +48,227 @@ async function makeNWSRequest<T>(url: string): Promise<T | null> {
 }
 
 
-// Register news tools
+// Register API tools based on latest OpenAPI spec
+
+// generic helper that fetches from a path and returns text or error
+// This helper always returns plain text content, which is compatible with the
+// MCP CallToolResult union because the discriminant `type` is the literal
+// string "text".
+
+type TextResult = { content: Array<{ type: "text"; text: string }> };
+
+async function fetchPath(path: string): Promise<TextResult> {
+  const url = BASE_URL + path;
+  const result = await makeNWSRequest(url);
+
+  if (!result) {
+    return {
+      content: [
+        { type: "text", text: `Failed to retrieve data from ${path}` },
+      ],
+    };
+  }
+
+  return {
+    content: [
+      { type: "text", text: JSON.stringify(result, null, 2) },
+    ],
+  };
+}
+
+// /ipo
+server.tool(
+  "get-ipo-data",
+  "Get IPO data",
+  {},
+  async () => fetchPath('/ipo'),
+);
+
+// /news
 server.tool(
   "get-news",
   "Get Indian Stock Exchange News",
-  {
-  },
-  async ({}) => {
-    const stockURL = BASE_URL + '/news';
-    const stockNews = await makeNWSRequest(stockURL);
-
-    if (!stockNews) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: "Failed to retrieve stock news",
-          },
-        ],
-      };
-    }
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(stockNews, null, 2),
-        },
-      ],
-    };
-  },
+  {},
+  async () => fetchPath('/news'),
 );
 
-// 1. Stock Details Tool with Zod
+// /stock?name=
 server.tool(
   "get-stock-details",
   "Get details for a specific stock",
   {
-    name: z.string().describe("Name of the stock (e.g. 'Tata Steel')")
+    name: z.string().describe("Name of the stock (e.g. 'Tata Steel')"),
   },
-  async ({ name }) => {
-    const stockURL = `${BASE_URL}/stock/details?name=${encodeURIComponent(name)}`;
-    const stockDetails = await makeNWSRequest(stockURL);
-
-    if (!stockDetails) {
-      return {
-        content: [{
-          type: "text",
-          text: "Failed to retrieve stock details",
-        }],
-      };
-    }
-
-    return {
-      content: [{
-        type: "text",
-        text: JSON.stringify(stockDetails, null, 2),
-      }],
-    };
-  }
+  async ({ name }) => fetchPath(`/stock?name=${encodeURIComponent(name)}`),
 );
 
-// 2. Stock Price Tool with Zod
+// /trending
 server.tool(
-  "get-stock-price",
-  "Get the latest stock price for a specific stock",
+  "get-trending-stocks",
+  "Get trending stocks",
+  {},
+  async () => fetchPath('/trending'),
+);
+
+// /statement?stock_name=&stats=
+server.tool(
+  "get-stock-statement",
+  "Get stock statement data",
   {
-    name: z.string().describe("Name of the stock (e.g. 'Reliance Industries')")
+    stock_name: z.string().describe("Name of the stock"),
+    stats: z.string().describe("Statistics type"),
   },
-  async ({ name }) => {
-    const stockPriceURL = `${BASE_URL}/stock/price?name=${encodeURIComponent(name)}`;
-    const stockPrice = await makeNWSRequest(stockPriceURL);
-
-    if (!stockPrice) {
-      return {
-        content: [{
-          type: "text",
-          text: "Failed to retrieve stock price",
-        }],
-      };
-    }
-
-    return {
-      content: [{
-        type: "text",
-        text: JSON.stringify(stockPrice, null, 2),
-      }],
-    };
-  }
+  async ({ stock_name, stats }) =>
+    fetchPath(`/statement?stock_name=${encodeURIComponent(stock_name)}&stats=${encodeURIComponent(stats)}`),
 );
 
-// 3. Market News Tool with Zod
+// /commodities
 server.tool(
-  "get-market-news",
-  "Get the latest market news",
+  "get-commodities",
+  "Get commodities data",
   {},
-  async () => {
-    const newsURL = `${BASE_URL}/market/news`;
-    const marketNews = await makeNWSRequest(newsURL);
-
-    if (!marketNews) {
-      return {
-        content: [{
-          type: "text",
-          text: "Failed to retrieve market news",
-        }],
-      };
-    }
-
-    return {
-      content: [{
-        type: "text",
-        text: JSON.stringify(marketNews, null, 2),
-      }],
-    };
-  }
+  async () => fetchPath('/commodities'),
 );
 
-// 4. Stock Historical Data Tool with Zod
+// /mutual_funds
 server.tool(
-  "get-stock-history",
-  "Get historical data for a specific stock",
+  "get-mutual-funds",
+  "Get mutual funds data",
+  {},
+  async () => fetchPath('/mutual_funds'),
+);
+
+// /price_shockers
+server.tool(
+  "get-price-shockers",
+  "Get price shockers data",
+  {},
+  async () => fetchPath('/price_shockers'),
+);
+
+// /BSE_most_active
+server.tool(
+  "get-bse-most-active",
+  "Get BSE most active stocks",
+  {},
+  async () => fetchPath('/BSE_most_active'),
+);
+
+// /NSE_most_active
+server.tool(
+  "get-nse-most-active",
+  "Get NSE most active stocks",
+  {},
+  async () => fetchPath('/NSE_most_active'),
+);
+
+// /historical_data?stock_name=&period=&filter=
+server.tool(
+  "get-historical-data",
+  "Get historical data for a stock",
   {
-    name: z.string().describe("Name of the stock (e.g. 'Infosys')"),
-    period: z.string().describe("Time period (e.g. '1m', '6m', '1y')")
+    stock_name: z.string().describe("Name of the stock"),
+    period: z.string().describe("Time period (e.g. '1m', '6m', '1y')"),
+    filter: z.string().describe("Filter criteria"),
   },
-  async ({ name, period }) => {
-    const historyURL = `${BASE_URL}/stock/history?name=${encodeURIComponent(name)}&period=${encodeURIComponent(period)}`;
-    const historyData = await makeNWSRequest(historyURL);
-
-    if (!historyData) {
-      return {
-        content: [{
-          type: "text",
-          text: "Failed to retrieve historical data",
-        }],
-      };
-    }
-
-    return {
-      content: [{
-        type: "text",
-        text: JSON.stringify(historyData, null, 2),
-      }],
-    };
-  }
+  async ({ stock_name, period, filter }) =>
+    fetchPath(`/historical_data?stock_name=${encodeURIComponent(stock_name)}&period=${encodeURIComponent(period)}&filter=${encodeURIComponent(filter)}`),
 );
 
-// 5. Top Gainers Tool with Zod
+// /industry_search?query=
 server.tool(
-  "get-top-gainers",
-  "Get the top gaining stocks",
-  {},
-  async () => {
-    const gainersURL = `${BASE_URL}/stock/gainers`;
-    const topGainers = await makeNWSRequest(gainersURL);
-
-    if (!topGainers) {
-      return {
-        content: [{
-          type: "text",
-          text: "Failed to retrieve top gainers",
-        }],
-      };
-    }
-
-    return {
-      content: [{
-        type: "text",
-        text: JSON.stringify(topGainers, null, 2),
-      }],
-    };
-  }
+  "get-industry-search",
+  "Search industries",
+  {
+    query: z.string().describe("Search query for industries"),
+  },
+  async ({ query }) => fetchPath(`/industry_search?query=${encodeURIComponent(query)}`),
 );
 
-// 6. Top Losers Tool with Zod
+// /stock_forecasts with multiple params
 server.tool(
-  "get-top-losers",
-  "Get the top losing stocks",
-  {},
-  async () => {
-    const losersURL = `${BASE_URL}/stock/losers`;
-    const topLosers = await makeNWSRequest(losersURL);
-
-    if (!topLosers) {
-      return {
-        content: [{
-          type: "text",
-          text: "Failed to retrieve top losers",
-        }],
-      };
-    }
-
-    return {
-      content: [{
-        type: "text",
-        text: JSON.stringify(topLosers, null, 2),
-      }],
-    };
-  }
+  "get-stock-forecasts",
+  "Get stock forecasts",
+  {
+    stock_id: z.string().describe("Stock ID"),
+    measure_code: z.string().describe("Measure code"),
+    period_type: z.string().describe("Period type"),
+    data_type: z.string().describe("Data type"),
+    age: z.string().describe("Age parameter"),
+  },
+  async ({ stock_id, measure_code, period_type, data_type, age }) =>
+    fetchPath(`/stock_forecasts?stock_id=${encodeURIComponent(stock_id)}&measure_code=${encodeURIComponent(measure_code)}&period_type=${encodeURIComponent(period_type)}&data_type=${encodeURIComponent(data_type)}&age=${encodeURIComponent(age)}`),
 );
 
-// 7. Stock Recommendations Tool with Zod
+// /historical_stats?stock_name=&stats=
 server.tool(
-  "get-stock-recommendations",
-  "Get stock recommendations based on market trends",
+  "get-historical-stats",
+  "Get historical statistics for a stock",
+  {
+    stock_name: "string",
+    stats: "string",
+  } as any,
+  async ({ stock_name, stats }: any) =>
+    fetchPath(`/historical_stats?stock_name=${encodeURIComponent(stock_name)}&stats=${encodeURIComponent(stats)}`),
+);
+
+// /corporate_actions?stock_name=
+server.tool(
+  "get-corporate-actions",
+  "Get corporate actions data",
+  {
+    stock_name: "string",
+  } as any,
+  async ({ stock_name }: any) =>
+    fetchPath(`/corporate_actions?stock_name=${encodeURIComponent(stock_name)}`),
+);
+
+// /mutual_fund_search?query=
+server.tool(
+  "search-mutual-funds",
+  "Search mutual funds",
+  {
+    query: "string",
+  } as any,
+  async ({ query }: any) => fetchPath(`/mutual_fund_search?query=${encodeURIComponent(query)}`),
+);
+
+// /stock_target_price?stock_id=
+server.tool(
+  "get-stock-target-price",
+  "Get stock target price",
+  {
+    stock_id: "string",
+  } as any,
+  async ({ stock_id }: any) => fetchPath(`/stock_target_price?stock_id=${encodeURIComponent(stock_id)}`),
+);
+
+// /mutual_funds_details?stock_name=
+server.tool(
+  "get-mutual-fund-details",
+  "Get mutual fund details",
+  {
+    stock_name: "string",
+  } as any,
+  async ({ stock_name }: any) => fetchPath(`/mutual_funds_details?stock_name=${encodeURIComponent(stock_name)}`),
+);
+
+// /recent_announcements?stock_name=
+server.tool(
+  "get-recent-announcements",
+  "Get recent announcements for a stock",
+  {
+    stock_name: "string",
+  } as any,
+  async ({ stock_name }: any) => fetchPath(`/recent_announcements?stock_name=${encodeURIComponent(stock_name)}`),
+);
+
+// /fetch_52_week_high_low_data
+server.tool(
+  "get-52-week-high-low",
+  "Fetch 52-week high/low data",
   {},
-  async () => {
-    const recommendationsURL = `${BASE_URL}/stock/recommendations`;
-    const stockRecommendations = await makeNWSRequest(recommendationsURL);
-
-    if (!stockRecommendations) {
-      return {
-        content: [{
-          type: "text",
-          text: "Failed to retrieve stock recommendations",
-        }],
-      };
-    }
-
-    return {
-      content: [{
-        type: "text",
-        text: JSON.stringify(stockRecommendations, null, 2),
-      }],
-    };
-  }
+  async () => fetchPath('/fetch_52_week_high_low_data'),
 );
 
 
